@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Dataset Studio · Gravador 48 kHz WAV + Teleprompter PT-BR</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2316181c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23dc2626'/%3E%3C/svg%3E" />
+  <meta name="description" content="Estúdio web privado para gravação de datasets de voz em WAV 48 kHz Mono cru, com teleprompter de 180 falas PT-BR, medidor dBFS, checagem de ruído, multi-projetos e exportação ZIP pronta para LoRA (VoxCPM2 / Qwen3-TTS)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <h1>Voice Dataset Studio</h1>
+        <span class="brand-spec mono">48 kHz · 16-bit PCM WAV · Mono · 100% Local</span>
+      </div>
+      <div class="topbar-controls">
+        <select id="projectSelect" aria-label="Selecionar projeto de roteiro"></select>
+        <button id="newProjectBtn" type="button" class="btn">+ Novo Roteiro</button>
+        <button id="deleteProjectBtn" type="button" class="btn btn-danger-ghost" style="display:none;" title="Excluir projeto personalizado">Excluir</button>
+        <button id="themeToggleBtn" type="button" class="btn" title="Alternar tema claro/escuro">Tema Claro</button>
+      </div>
+    </header>
+
+    <!-- Microphone & Calibration Bar -->
+    <section class="studio-strip" aria-label="Configuração do microfone">
+      <div class="mic-group">
+        <button id="connectMicBtn" type="button" class="btn btn-primary">Ativar Microfone</button>
+        <select id="micSelect" class="mic-select" aria-label="Selecionar microfone" disabled>
+          <option value="">Microfone não conectado</option>
+        </select>
+        <button id="noiseCheckBtn" type="button" class="btn" disabled>Testar Ruído (3s)</button>
+        <label class="toggle-chip" title="Desliga cancelamento de eco, supressão agressiva e ganho automático do navegador para capturar timbre natural de estúdio">
+          <input id="rawModeToggle" type="checkbox" checked />
+          Áudio Cru (Estúdio)
+        </label>
+        <label class="toggle-chip" title="Remove excesso de silêncio nas pontas mantendo 0,15s antes e 0,25s depois da fala">
+          <input id="autoTrimToggle" type="checkbox" checked />
+          Auto-Trim Pontas
+        </label>
+      </div>
+      <div id="noiseStatus" class="status-pill mono">Mic desligado · Seus áudios ficam só neste navegador</div>
+    </section>
+
+    <!-- Progress & Module Tabs -->
+    <section class="progress-wrap" aria-label="Progresso do projeto">
+      <div class="progress-meta">
+        <span id="progressSummary">0 de 180 gravadas · 00:00 líquidos</span>
+        <span id="etaSummary" class="mono">Fala 1 / 180</span>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+      <nav id="moduleTabs" class="module-tabs" aria-label="Módulos do roteiro"></nav>
+    </section>
+
+    <!-- Main Recording Console -->
+    <main class="console-card">
+      <div class="console-head">
+        <div class="line-identity">
+          <span id="lineNum" class="line-num mono">#001</span>
+          <span id="lineMod" class="line-mod">M1 · Voz Base</span>
+          <span id="anchorTag" class="anchor-tag hidden"></span>
+        </div>
+        <div class="font-ctrl">
+          <span id="lineEstimate" class="mono">28 palavras · ~11s</span>
+          <label for="fontRange">Fonte</label>
+          <input id="fontRange" type="range" min="20" max="42" value="30" />
+        </div>
+      </div>
+
+      <div class="tone-bar">
+        <strong>Tom sugerido:</strong>
+        <span id="toneText"></span>
+      </div>
+
+      <div class="script-stage">
+        <p id="scriptText" class="script-text"></p>
+      </div>
+
+      <div class="next-line-preview">
+        <strong>Próxima:</strong>
+        <span id="nextLineText"></span>
+      </div>
+
+      <!-- Audio Meter + Waveform -->
+      <div class="audio-panel">
+        <div class="meter-row">
+          <span class="meter-label mono" id="meterLabel">ENTRADA</span>
+          <div class="meter-track" aria-label="Medidor de volume em dBFS">
+            <div class="meter-sweetspot" title="Zona ideal de gravação: -18 dB a -6 dB"></div>
+            <div id="meterFill" class="meter-fill"></div>
+          </div>
+          <span id="meterDb" class="meter-readout mono">-∞ dB</span>
+          <span id="clipBadge" class="clip-badge mono">CLIP</span>
+        </div>
+
+        <canvas id="waveCanvas" class="wave-canvas" width="960" height="68"></canvas>
+
+        <div class="take-summary">
+          <span id="takeStatus" class="mono">Nenhum take gravado para esta fala ainda.</span>
+          <div class="export-actions">
+            <button id="downloadWavBtn" type="button" class="btn" disabled>Baixar .WAV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transport Bar -->
+      <div class="transport">
+        <div class="transport-left">
+          <button id="recordBtn" type="button" class="btn btn-rec">
+            <span class="rec-dot"></span>
+            <span id="recordBtnLabel">Gravar (Espaço)</span>
+          </button>
+          <button id="playBtn" type="button" class="btn" disabled>▶ Ouvir (P)</button>
+          <button id="deleteTakeBtn" type="button" class="btn btn-danger-ghost" disabled>↺ Regravar (R)</button>
+        </div>
+        <div class="transport-right">
+          <button id="prevBtn" type="button" class="btn">← Anterior</button>
+          <button id="nextBtn" type="button" class="btn btn-primary">Próxima (→)</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Module Map & ZIP Export -->
+    <section class="bottom-section" aria-label="Mapa de falas e exportação">
+      <div class="bottom-head">
+        <h2 id="gridHeading">Falas deste módulo</h2>
+        <div class="export-actions">
+          <button id="exportModuleBtn" type="button" class="btn" disabled>Baixar ZIP do Módulo</button>
+          <button id="exportAllBtn" type="button" class="btn btn-primary" disabled>Baixar ZIP Completo</button>
+        </div>
+      </div>
+
+      <div id="lineGrid" class="line-grid"></div>
+
+      <div class="shortcuts-bar">
+        <span><kbd>Espaço</kbd> Gravar / Parar</span>
+        <span><kbd>P</kbd> Ouvir take</span>
+        <span><kbd>R</kbd> Apagar e regravar</span>
+        <span><kbd>←</kbd> / <kbd>→</kbd> ou <kbd>Enter</kbd> Navegar</span>
+        <span>ZIP pronto com <span class="mono">wavs/*.wav</span> + <span class="mono">metadata.jsonl</span> + <span class="mono">manifest.json</span></span>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- New Project / Script Importer Modal -->
+  <div id="projectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modalTitle">Criar Novo Projeto / Importar Roteiro</h2>
+        <button id="closeModalBtn" type="button" class="btn">Fechar</button>
+      </div>
+
+      <div class="field">
+        <label for="newProjName">Nome do Projeto</label>
+        <input id="newProjName" type="text" placeholder="Ex.: Canal Filosofia · Personagem Narrador Sombrio" />
+      </div>
+
+      <div class="field">
+        <label for="newProjFile">Importar arquivo (.json ou .txt) — opcional</label>
+        <input id="newProjFile" type="file" accept=".json,.txt,.md" />
+        <small>Aceita JSON no formato do Kit Mestre ou TXT com 1 fala por linha (use "## Nome do Módulo" para dividir módulos).</small>
+      </div>
+
+      <div class="field">
+        <label for="newProjText">Ou cole as falas aqui (1 fala por linha)</label>
+        <textarea id="newProjText" rows="9" placeholder="## Módulo 1 · Abertura&#10;Primeira fala completa para gravar no microfone.&#10;Segunda fala com outra entonação ou ritmo.&#10;&#10;## Módulo 2 · Diálogos&#10;Terceira fala de teste."></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button id="cancelModalBtn" type="button" class="btn">Cancelar</button>
+        <button id="saveProjectBtn" type="button" class="btn btn-primary">Criar Projeto</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./corpus.js"></script>
+  <script src="./audio-engine.js"></script>
+  <script src="./storage.js"></script>
+  <script src="./zip-exporter.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
