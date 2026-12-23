@@ -782,3 +782,31 @@ window.DEFAULT_VOICE_PROJECT = {
     }
   ]
 };
+
+window.GEMINI_CONSENT_PROJECT = {
+  "id": "gemini-consent-ptbr",
+  "name": "Gemini 3.8 TTS · Consentimento + Referência (PT-BR)",
+  "language": "pt-BR",
+  "description": "Preset oficial para clonagem de voz (Voice Replication) na API do Gemini 3.8 Flash TTS em Português do Brasil: frase obrigatória de consentimento + fala de referência limpa de ~22s no mesmo microfone.",
+  "builtin": true,
+  "modules": [
+    {
+      "id": "G1",
+      "name": "Consentimento Oficial + Referência (Gemini 3.8)",
+      "tone": "Leia com dicção limpa, ritmo natural, sem pausas artificiais e na mesma distância do microfone nas duas falas. Na #001, leia EXATAMENTE palavra por palavra.",
+      "lines": [
+        {
+          "id": "001",
+          "anchor_label": "Obrigatória · Consentimento Verbatim PT-BR",
+          "text": "Eu sou o proprietário desta voz e autorizo o Google a usá-la para criar um modelo de voz sintética."
+        },
+        {
+          "id": "002",
+          "anchor_label": "Recomendada · Referência ~22s (Mesmo Mic)",
+          "text": "Quando a gente testa uma ferramenta de inteligência artificial na prática, sem cair em promessa exagerada, fica muito mais fácil separar o que funciona de verdade do que é só barulho. A ideia aqui é simples: explicar direto ao ponto, com ritmo vivo, pausas naturais e um toque de ironia quando a máquina decide inventar resposta no meio do caminho."
+        }
+      ]
+    }
+  ]
+};
+

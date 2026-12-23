@@ -785,11 +785,16 @@
     } catch (_) {}
 
     await storage.ensureBuiltinProject(window.DEFAULT_VOICE_PROJECT);
+    if (window.GEMINI_CONSENT_PROJECT) {
+      await storage.ensureBuiltinProject(window.GEMINI_CONSENT_PROJECT);
+    }
     projects = await storage.listProjects();
     let initialId = projects[0].id;
     try {
+      const urlPreset = new URLSearchParams(window.location.search).get("preset");
       const last = localStorage.getItem("vds_last_project");
-      if (last && projects.some((p) => p.id === last)) initialId = last;
+      if (urlPreset && projects.some((p) => p.id === urlPreset)) initialId = urlPreset;
+      else if (last && projects.some((p) => p.id === last)) initialId = last;
     } catch (_) {}
     await loadProject(initialId);
   }
