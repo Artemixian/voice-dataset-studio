@@ -132,6 +132,10 @@
           peak_db: take.peakDb,
           rms_db: take.rmsDb,
           clipped: Boolean(take.clipped),
+          spectral_grade: take.spectral ? take.spectral.grade : null,
+          air8k_pct: take.spectral ? take.spectral.air8kPct : null,
+          hi_pct: take.spectral ? take.spectral.hiPct : null,
+          low_pct: take.spectral ? take.spectral.lowPct : null,
         })
       );
 
@@ -156,6 +160,7 @@
       total_duration_sec: Number(totalSec.toFixed(2)),
       total_duration_min: Number((totalSec / 60).toFixed(2)),
       clipped_clips: sorted.filter((t) => t.clipped).map((t) => t.lineId),
+      muffled_clips: sorted.filter((t) => t.spectral && t.spectral.grade === "muffled").map((t) => t.lineId),
     };
     entries.push({
       name: "manifest.json",

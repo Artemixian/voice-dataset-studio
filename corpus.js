@@ -810,3 +810,45 @@ window.GEMINI_CONSENT_PROJECT = {
   ]
 };
 
+window.GEMINI_60S_PROJECT = {
+  "id": "gemini-60s-ptbr",
+  "name": "Gemini 3.8 Master · Consentimento + Ref 58s (PT-BR)",
+  "language": "pt-BR",
+  "description": "Preset máximo para Voice Replication no Gemini 3.8 Flash TTS (teto oficial de 60s): #001 consentimento verbatim + #002 referência dinâmica de ~55s no mesmo mic, com auditoria de agudos >8 kHz e trava de tempo.",
+  "builtin": true,
+  "modules": [
+    {
+      "id": "G60",
+      "name": "Gemini 3.8 Master · Consentimento + Referência 58s",
+      "tone": "Use microfone com fio/USB a ~15–20 cm (1 palmo), falando de frente, com Isolamento de Voz / Aprimoramentos do SO DESLIGADOS. Confira o selo 'Agudos >8k' verde antes de gravar. Na #001 leia EXATAMENTE palavra por palavra; na #002 leia natural e firme (~50–58s, sem passar de 59,5s).",
+      "lines": [
+        {
+          "id": "001",
+          "anchor_label": "Obrigatória · Consentimento Verbatim (~7–10s)",
+          "min_sec": 3.5,
+          "target_min_sec": 5,
+          "target_max_sec": 11,
+          "max_sec": 18,
+          "text": "Eu sou o proprietário desta voz e autorizo o Google a usá-la para criar um modelo de voz sintética."
+        },
+        {
+          "id": "002",
+          "anchor_label": "Master · Referência 58s (Limite Gemini: 60,0s)",
+          "min_sec": 40,
+          "target_min_sec": 48,
+          "target_max_sec": 58,
+          "max_sec": 59.5,
+          "text": "Olha que curioso: quase todo mundo acha que o segredo de uma boa ferramenta de inteligência artificial está só no tamanho do modelo. Mas quando você testa na prática, no mundo real, percebe que os detalhes invisíveis fazem toda a diferença. Às vezes um ajuste simples muda completamente o resultado — e o mais engraçado é ver quanta gente ignora justamente o básico. No fim das contas, tecnologia boa de verdade é aquela que funciona sem parecer artificial. E é justamente por isso que vale a pena olhar por baixo do capô antes de acreditar em qualquer promessa. Em vez de repetir o que todo mundo está falando, a gente testa, compara os números, mostra onde a máquina acerta e onde ela inventa moda na cara dura. Com clareza, ritmo firme e zero enrolação, qualquer assunto complexo fica simples de entender — tanto num vídeo rápido quanto numa história mais profunda."
+        }
+      ]
+    }
+  ]
+};
+
+window.BUILTIN_VOICE_PROJECTS = [
+  window.DEFAULT_VOICE_PROJECT,
+  window.GEMINI_CONSENT_PROJECT,
+  window.GEMINI_60S_PROJECT
+];
+
+

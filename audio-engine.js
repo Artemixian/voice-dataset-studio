@@ -124,6 +124,160 @@
     return samples.slice(start, end);
   }
 
+  const FFT_SIZE = 2048;
+  const HANN_WIN = new Float32Array(FFT_SIZE);
+  for (let i = 0; i < FFT_SIZE; i++) {
+    HANN_WIN[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (FFT_SIZE - 1)));
+  }
+
+  function fftRadix2(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let tmp = re[i]; re[i] = re[j]; re[j] = tmp;
+        tmp = im[i]; im[i] = im[j]; im[j] = tmp;
+      }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = (-2 * Math.PI) / len;
+      const wlenRe = Math.cos(ang);
+      const wlenIm = Math.sin(ang);
+      const half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let wRe = 1;
+        let wIm = 0;
+        for (let j = 0; j < half; j++) {
+          const uRe = re[i + j];
+          const uIm = im[i + j];
+          const vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
+          const vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
+          re[i + j] = uRe + vRe;
+          im[i + j] = uIm + vIm;
+          re[i + j + half] = uRe - vRe;
+          im[i + j + half] = uIm - vIm;
+          const nextWRe = wRe * wlenRe - wIm * wlenIm;
+          wIm = wRe * wlenIm + wIm * wlenRe;
+          wRe = nextWRe;
+        }
+      }
+    }
+  }
+
+  function classifySpectral(lowPct, midPct, hiPct, air8kPct, activeFrames) {
+    if (activeFrames < 2) {
+      return {
+        lowPct: 0,
+        midPct: 0,
+        hiPct: 0,
+        air8kPct: 0,
+        activeFrames,
+        grade: "silent",
+        label: "Aguardando fala",
+        hint: "",
+      };
+    }
+    const isMuffled = (air8kPct < 0.08 && hiPct < 2.2) || air8kPct < 0.05;
+    const isBoomy = lowPct > 72;
+    const isStudio = !isMuffled && (air8kPct >= 0.22 || (hiPct >= 3.0 && air8kPct >= 0.12));
+
+    let grade = "ok";
+    let label = "Clareza OK";
+    let hint = "Agudos aceitáveis";
+    if (isMuffled) {
+      grade = "muffled";
+      label = "Abafado (<8kHz)";
+      hint = "Desligue Bluetooth HFP, Isolamento de Voz ou Aprimoramentos do SO e fale de frente pro mic";
+    } else if (isBoomy) {
+      grade = "boomy";
+      label = "Grave estourado";
+      hint = "Afaste 1 palmo (~15–20 cm) do mic para reduzir efeito proximidade";
+    } else if (isStudio) {
+      grade = "studio";
+      label = "Estúdio Aberto";
+      hint = "Agudos >8 kHz e presença saudáveis";
+    }
+
+    return {
+      lowPct: Number(lowPct.toFixed(1)),
+      midPct: Number(midPct.toFixed(1)),
+      hiPct: Number(hiPct.toFixed(2)),
+      air8kPct: Number(air8kPct.toFixed(3)),
+      activeFrames,
+      grade,
+      label,
+      hint,
+    };
+  }
+
+  function computeSpectralAudit(samples, sampleRate) {
+    if (!samples || samples.length < FFT_SIZE) {
+      return classifySpectral(0, 0, 0, 0, 0);
+    }
+    const hop = FFT_SIZE >> 1;
+    const nyquist = sampleRate / 2;
+    const maxFreq = Math.min(16000, nyquist);
+    const binHz = sampleRate / FFT_SIZE;
+    const b60 = Math.max(1, Math.floor(60 / binHz));
+    const b300 = Math.floor(300 / binHz);
+    const b3500 = Math.floor(3500 / binHz);
+    const b8000 = Math.floor(8000 / binHz);
+    const bMax = Math.min((FFT_SIZE >> 1), Math.floor(maxFreq / binHz));
+
+    const re = new Float32Array(FFT_SIZE);
+    const im = new Float32Array(FFT_SIZE);
+    let lowE = 0;
+    let midE = 0;
+    let presE = 0;
+    let airE = 0;
+    let totE = 0;
+    let activeFrames = 0;
+
+    // Sample up to ~600 frames evenly for very long takes so audit stays < 20ms
+    const totalFrames = Math.floor((samples.length - FFT_SIZE) / hop) + 1;
+    const stride = Math.max(1, Math.floor(totalFrames / 600));
+
+    for (let f = 0; f < totalFrames; f += stride) {
+      const start = f * hop;
+      let sumSq = 0;
+      for (let i = 0; i < FFT_SIZE; i++) {
+        const s = samples[start + i];
+        sumSq += s * s;
+      }
+      const rms = Math.sqrt(sumSq / FFT_SIZE);
+      if (rms < 0.015) continue; // skip silence (< -36.5 dBFS)
+      activeFrames++;
+
+      for (let i = 0; i < FFT_SIZE; i++) {
+        re[i] = samples[start + i] * HANN_WIN[i];
+        im[i] = 0;
+      }
+      fftRadix2(re, im);
+
+      for (let k = b60; k <= bMax; k++) {
+        const p = re[k] * re[k] + im[k] * im[k];
+        totE += p;
+        if (k < b300) lowE += p;
+        else if (k < b3500) midE += p;
+        else if (k < b8000) presE += p;
+        else airE += p;
+      }
+    }
+
+    if (totE <= 0 || activeFrames < 2) {
+      return classifySpectral(0, 0, 0, 0, activeFrames);
+    }
+    return classifySpectral(
+      (100 * lowE) / totE,
+      (100 * midE) / totE,
+      (100 * (presE + airE)) / totE,
+      (100 * airE) / totE,
+      activeFrames
+    );
+  }
+
   class StudioAudioEngine {
     constructor() {
       this.ctx = null;
@@ -142,6 +296,15 @@
       this.rawMode = true;
       this.autoTrim = true;
       this.timeDomainBuf = null;
+      this.freqBuf = null;
+      this.trackSettings = {};
+      this.dspFlagsActive = [];
+      this.bluetoothSuspected = false;
+      this.liveSpectral = classifySpectral(0, 0, 0, 0, 0);
+    }
+
+    resetLiveSpectral() {
+      this.liveSpectral = classifySpectral(0, 0, 0, 0, 0);
     }
 
     async listMicrophones() {
@@ -158,6 +321,10 @@
         );
       }
 
+      const supported = navigator.mediaDevices.getSupportedConstraints
+        ? navigator.mediaDevices.getSupportedConstraints()
+        : {};
+
       const audioConstraints = {
         channelCount: { ideal: 1 },
         sampleRate: { ideal: TARGET_SR },
@@ -165,6 +332,9 @@
         noiseSuppression: !this.rawMode,
         autoGainControl: !this.rawMode,
       };
+      if (this.rawMode && supported.voiceIsolation) {
+        audioConstraints.voiceIsolation = false;
+      }
       if (deviceId) {
         audioConstraints.deviceId = { exact: deviceId };
       }
@@ -172,7 +342,19 @@
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
       const track = this.stream.getAudioTracks()[0];
       this.deviceLabel = track ? track.label : "Microfone padrão";
-      this.deviceId = track && track.getSettings ? track.getSettings().deviceId || deviceId || "" : deviceId || "";
+      const settings = track && track.getSettings ? track.getSettings() : {};
+      this.trackSettings = settings;
+      this.deviceId = settings.deviceId || deviceId || "";
+
+      this.dspFlagsActive = [];
+      if (this.rawMode) {
+        ["echoCancellation", "noiseSuppression", "autoGainControl", "voiceIsolation"].forEach((k) => {
+          if (settings[k] === true) this.dspFlagsActive.push(k);
+        });
+      }
+      this.bluetoothSuspected =
+        /bluetooth|hands-free|hfp|ag audio|airpods|buds|headset/i.test(this.deviceLabel) ||
+        (typeof settings.sampleRate === "number" && settings.sampleRate > 0 && settings.sampleRate <= 16000);
 
       const AudioCtx = global.AudioContext || global.webkitAudioContext;
       this.ctx = new AudioCtx({ sampleRate: TARGET_SR });
@@ -181,9 +363,11 @@
 
       this.source = this.ctx.createMediaStreamSource(this.stream);
       this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 2048;
-      this.analyser.smoothingTimeConstant = 0.2;
+      this.analyser.fftSize = FFT_SIZE;
+      this.analyser.smoothingTimeConstant = 0.25;
       this.timeDomainBuf = new Float32Array(this.analyser.fftSize);
+      this.freqBuf = new Float32Array(this.analyser.frequencyBinCount);
+      this.resetLiveSpectral();
       this.source.connect(this.analyser);
 
       this.muteGain = this.ctx.createGain();
@@ -225,6 +409,9 @@
         deviceId: this.deviceId,
         deviceLabel: this.deviceLabel,
         nativeSampleRate: this.nativeSampleRate,
+        trackSampleRate: settings.sampleRate || this.nativeSampleRate,
+        dspFlagsActive: this.dspFlagsActive,
+        bluetoothSuspected: this.bluetoothSuspected,
       };
     }
 
@@ -239,7 +426,7 @@
 
     getLiveLevel() {
       if (!this.analyser || !this.timeDomainBuf) {
-        return { peakDb: -96, rmsDb: -96, samples: null };
+        return { peakDb: -96, rmsDb: -96, samples: null, spectral: this.liveSpectral };
       }
       this.analyser.getFloatTimeDomainData(this.timeDomainBuf);
       let peak = 0;
@@ -251,10 +438,56 @@
         sumSq += v * v;
       }
       const rms = Math.sqrt(sumSq / this.timeDomainBuf.length);
+      const peakDb = peak > 1e-6 ? 20 * Math.log10(peak) : -96;
+      const rmsDb = rms > 1e-6 ? 20 * Math.log10(rms) : -96;
+
+      // Update live spectral EMA only during active speech frames
+      if (rmsDb > -38 && this.freqBuf) {
+        this.analyser.getFloatFrequencyData(this.freqBuf);
+        const sr = this.nativeSampleRate || TARGET_SR;
+        const binHz = sr / this.analyser.fftSize;
+        const maxFreq = Math.min(16000, sr / 2);
+        const b60 = Math.max(1, Math.floor(60 / binHz));
+        const b300 = Math.floor(300 / binHz);
+        const b3500 = Math.floor(3500 / binHz);
+        const b8000 = Math.floor(8000 / binHz);
+        const bMax = Math.min(this.freqBuf.length - 1, Math.floor(maxFreq / binHz));
+
+        let lowE = 0;
+        let midE = 0;
+        let presE = 0;
+        let airE = 0;
+        let totE = 0;
+        for (let k = b60; k <= bMax; k++) {
+          const db = this.freqBuf[k];
+          if (!Number.isFinite(db) || db < -140) continue;
+          const p = Math.pow(10, db / 10);
+          totE += p;
+          if (k < b300) lowE += p;
+          else if (k < b3500) midE += p;
+          else if (k < b8000) presE += p;
+          else airE += p;
+        }
+        if (totE > 0) {
+          const curLow = (100 * lowE) / totE;
+          const curMid = (100 * midE) / totE;
+          const curHi = (100 * (presE + airE)) / totE;
+          const curAir = (100 * airE) / totE;
+          const frames = (this.liveSpectral.activeFrames || 0) + 1;
+          const alpha = frames <= 6 ? 0.45 : 0.14;
+          const lowPct = frames === 1 ? curLow : this.liveSpectral.lowPct * (1 - alpha) + curLow * alpha;
+          const midPct = frames === 1 ? curMid : this.liveSpectral.midPct * (1 - alpha) + curMid * alpha;
+          const hiPct = frames === 1 ? curHi : this.liveSpectral.hiPct * (1 - alpha) + curHi * alpha;
+          const air8kPct = frames === 1 ? curAir : this.liveSpectral.air8kPct * (1 - alpha) + curAir * alpha;
+          this.liveSpectral = classifySpectral(lowPct, midPct, hiPct, air8kPct, frames);
+        }
+      }
+
       return {
-        peakDb: peak > 1e-6 ? 20 * Math.log10(peak) : -96,
-        rmsDb: rms > 1e-6 ? 20 * Math.log10(rms) : -96,
+        peakDb,
+        rmsDb,
         samples: this.timeDomainBuf,
+        spectral: this.liveSpectral,
       };
     }
 
@@ -264,6 +497,7 @@
       }
       if (this.ctx.state === "suspended") this.ctx.resume();
       this.chunks = [];
+      this.resetLiveSpectral();
       this.isRecording = true;
     }
 
@@ -281,12 +515,14 @@
       const resampled = resampleLinear(merged, this.nativeSampleRate, TARGET_SR);
       const finalSamples = this.autoTrim ? trimLeadTrail(resampled, TARGET_SR) : resampled;
       const metrics = computeMetrics(finalSamples, TARGET_SR);
+      const spectral = computeSpectralAudit(finalSamples, TARGET_SR);
       const wavBlob = encodeWav16Mono(finalSamples, TARGET_SR);
 
       return {
         wavBlob,
         sampleRate: TARGET_SR,
         ...metrics,
+        spectral,
       };
     }
 
@@ -308,7 +544,7 @@
       this.noiseChunks = [];
       const m = computeMetrics(merged, this.nativeSampleRate);
       let grade = "good";
-      let verdict = "Ambiente bom para LoRA";
+      let verdict = "Ambiente bom para clonagem";
       if (m.rmsDb <= -54) {
         grade = "excellent";
         verdict = "Excelente · Estúdio limpo";
@@ -343,8 +579,12 @@
         this.ctx = null;
       }
       this.analyser = null;
+      this.freqBuf = null;
+      this.resetLiveSpectral();
     }
   }
 
+  StudioAudioEngine.computeSpectralAudit = computeSpectralAudit;
+  StudioAudioEngine.encodeWav16Mono = encodeWav16Mono;
   global.StudioAudioEngine = StudioAudioEngine;
 })(window);

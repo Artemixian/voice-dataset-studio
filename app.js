@@ -42,6 +42,9 @@
     meterFill: document.getElementById("meterFill"),
     meterDb: document.getElementById("meterDb"),
     clipBadge: document.getElementById("clipBadge"),
+    clarityBadge: document.getElementById("clarityBadge"),
+    bassBadge: document.getElementById("bassBadge"),
+    durationBadge: document.getElementById("durationBadge"),
     waveCanvas: document.getElementById("waveCanvas"),
     takeStatus: document.getElementById("takeStatus"),
     downloadWavBtn: document.getElementById("downloadWavBtn"),
@@ -69,7 +72,7 @@
     els.toast.textContent = msg;
     els.toast.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 2800);
+    toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 3400);
   }
 
   function formatDuration(sec) {
@@ -97,6 +100,10 @@
           id: String(line.id),
           text: String(line.text),
           anchor: line.anchor_label || line.anchor || "",
+          minSec: typeof line.min_sec === "number" ? line.min_sec : 2.2,
+          targetMinSec: typeof line.target_min_sec === "number" ? line.target_min_sec : null,
+          targetMaxSec: typeof line.target_max_sec === "number" ? line.target_max_sec : null,
+          maxSec: typeof line.max_sec === "number" ? line.max_sec : null,
           modIdx,
           modId: mod.id || `M${modIdx + 1}`,
           modName: mod.name || `Módulo ${modIdx + 1}`,
@@ -121,6 +128,75 @@
 
   function getCssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function renderSpectralBadges(spectral) {
+    if (!els.clarityBadge || !els.bassBadge) return;
+    if (!spectral || spectral.grade === "silent" || spectral.grade === "idle" || !spectral.activeFrames) {
+      els.clarityBadge.className = "spec-pill mono";
+      els.clarityBadge.textContent = "Agudos >8k: fale para medir";
+      els.bassBadge.className = "spec-pill mono";
+      els.bassBadge.textContent = "Graves <300Hz: —";
+      return;
+    }
+    const airTxt = `${spectral.air8kPct.toFixed(2)}%`;
+    const hiTxt = `${spectral.hiPct.toFixed(1)}%`;
+    if (spectral.grade === "muffled") {
+      els.clarityBadge.className = "spec-pill mono warn";
+      els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · ⚠ Abafado — desligue Bluetooth/Filtros SO`;
+    } else if (spectral.grade === "studio") {
+      els.clarityBadge.className = "spec-pill mono ok";
+      els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · ✓ Estúdio Aberto`;
+    } else {
+      els.clarityBadge.className = "spec-pill mono ok";
+      els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · OK`;
+    }
+
+    if (spectral.lowPct > 72) {
+      els.bassBadge.className = "spec-pill mono warn";
+      els.bassBadge.textContent = `Graves <300Hz: ${spectral.lowPct.toFixed(0)}% · ⚠ Afaste 1 palmo`;
+    } else {
+      els.bassBadge.className = "spec-pill mono ok";
+      els.bassBadge.textContent = `Graves <300Hz: ${spectral.lowPct.toFixed(0)}% · Equilibrado`;
+    }
+  }
+
+  function renderDurationBadge(item, sec, isRec) {
+    if (!els.durationBadge) return;
+    if (!item || (!item.maxSec && !item.targetMaxSec)) {
+      els.durationBadge.className = "spec-pill mono hidden";
+      return;
+    }
+    const maxTxt = item.maxSec ? `máx ${item.maxSec}s` : "";
+    const targetTxt = item.targetMinSec && item.targetMaxSec
+      ? `Alvo ${item.targetMinSec}–${item.targetMaxSec}s`
+      : maxTxt;
+
+    if (sec === null || sec === undefined) {
+      els.durationBadge.className = "spec-pill mono";
+      els.durationBadge.textContent = item.maxSec ? `${targetTxt} · Teto ${item.maxSec}s` : targetTxt;
+      return;
+    }
+
+    const prefix = isRec ? "REC " : "";
+    if (item.maxSec && sec > item.maxSec) {
+      els.durationBadge.className = "spec-pill mono err";
+      els.durationBadge.textContent = `${prefix}${sec.toFixed(1)}s / ${item.maxSec}s · ⚠ PASSOU DO LIMITE`;
+    } else if (item.maxSec && sec >= item.maxSec - 1.5) {
+      els.durationBadge.className = "spec-pill mono warn";
+      els.durationBadge.textContent = `${prefix}${sec.toFixed(1)}s / ${item.maxSec}s · Finalize agora!`;
+    } else if (item.targetMinSec && sec >= item.targetMinSec && (!item.targetMaxSec || sec <= item.targetMaxSec)) {
+      els.durationBadge.className = "spec-pill mono ok";
+      els.durationBadge.textContent = `${prefix}${sec.toFixed(1)}s · ✓ Zona ideal (${item.targetMinSec}–${item.targetMaxSec}s)`;
+    } else if (!isRec && item.minSec && sec < item.minSec) {
+      els.durationBadge.className = "spec-pill mono warn";
+      els.durationBadge.textContent = `${sec.toFixed(1)}s · Curto (mín ${item.minSec}s)`;
+    } else {
+      els.durationBadge.className = "spec-pill mono";
+      els.durationBadge.textContent = item.maxSec
+        ? `${prefix}${sec.toFixed(1)}s / ${item.maxSec}s (${targetTxt})`
+        : `${prefix}${sec.toFixed(1)}s`;
+    }
   }
 
   function drawStoredWaveform(waveform, progressRatio) {
@@ -185,7 +261,7 @@
 
   function updateMeterLoop() {
     if (!micReady) return;
-    const { peakDb, samples } = engine.getLiveLevel();
+    const { peakDb, samples, spectral } = engine.getLiveLevel();
     const clamped = Math.max(-60, Math.min(0, peakDb));
     const pct = ((clamped + 60) / 60) * 100;
     els.meterFill.style.width = `${pct.toFixed(1)}%`;
@@ -202,15 +278,18 @@
 
     els.meterDb.textContent = peakDb <= -60 ? "-∞ dB" : `${peakDb.toFixed(1)} dB`;
 
+    const cur = flatLines[currentIndex];
     if (engine.isRecording) {
-      const secs = ((performance.now() - recStartTime) / 1000).toFixed(1);
-      els.meterLabel.textContent = `REC ${secs}s`;
+      const elapsed = (performance.now() - recStartTime) / 1000;
+      els.meterLabel.textContent = `REC ${elapsed.toFixed(1)}s`;
+      renderSpectralBadges(spectral);
+      renderDurationBadge(cur, elapsed, true);
       drawLiveScope(samples, true);
     } else {
       els.meterLabel.textContent = "ENTRADA";
-      const cur = flatLines[currentIndex];
       const existing = cur ? takesByLineId.get(cur.id) : null;
       if (!existing && !playbackAudio) {
+        renderSpectralBadges(spectral);
         drawLiveScope(samples, false);
       }
     }
@@ -252,11 +331,22 @@
       els.connectMicBtn.classList.remove("btn-primary");
       els.connectMicBtn.disabled = false;
       els.noiseCheckBtn.disabled = false;
-      els.noiseStatus.className = "status-pill mono ok";
-      els.noiseStatus.textContent = `Pronto · ${(info.nativeSampleRate / 1000).toFixed(1)}kHz → WAV 48kHz Mono`;
+
+      const srLabel = `${(info.trackSampleRate / 1000).toFixed(1)}kHz → WAV 48kHz Mono`;
+      if (info.bluetoothSuspected) {
+        els.noiseStatus.className = "status-pill mono warn";
+        els.noiseStatus.textContent = `⚠ Bluetooth/HFP (${srLabel}) · Pode cortar agudos >8kHz`;
+      } else if (info.dspFlagsActive && info.dspFlagsActive.length) {
+        els.noiseStatus.className = "status-pill mono warn";
+        els.noiseStatus.textContent = `⚠ Filtro ativo no navegador (${info.dspFlagsActive.join(", ")}) · ${srLabel}`;
+      } else {
+        els.noiseStatus.className = "status-pill mono ok";
+        els.noiseStatus.textContent = `Pronto · Cru OFF-DSP · ${srLabel}`;
+      }
+
       if (rafId) cancelAnimationFrame(rafId);
       updateMeterLoop();
-      showToast("Microfone pronto para gravação!");
+      showToast("Microfone pronto — fale 2 segundos para checar Agudos >8k!");
     } catch (err) {
       micReady = false;
       els.connectMicBtn.disabled = false;
@@ -277,6 +367,23 @@
       els.projectSelect.appendChild(opt);
     });
     els.deleteProjectBtn.style.display = currentProject && !currentProject.builtin ? "inline-flex" : "none";
+  }
+
+  function getTakeIssues(item, take) {
+    const issues = [];
+    if (take.clipped) issues.push("CLIPADO — regrave mais baixo");
+    else if (take.peakDb < -24) issues.push("volume baixo");
+    if (item.maxSec && take.duration > item.maxSec) {
+      issues.push(`PASSOU DE ${item.maxSec}s (limite Gemini = 60s)`);
+    } else if (take.duration < (item.minSec || 2.2)) {
+      issues.push(`curto (<${item.minSec || 2.2}s)`);
+    }
+    if (take.spectral && take.spectral.grade === "muffled") {
+      issues.push("agudos >8k abafados (cheque Bluetooth/SO)");
+    } else if (take.spectral && take.spectral.lowPct > 72) {
+      issues.push("grave alto — afaste 1 palmo");
+    }
+    return issues;
   }
 
   function renderUI() {
@@ -333,10 +440,13 @@
     }
 
     const words = item.text.trim().split(/\s+/).length;
-    const estSec = Math.max(2, Math.round((words / 155) * 60));
-    els.lineEstimate.textContent = `${words} palavras · ~${estSec}s`;
+    const estSec = Math.max(2, Math.round((words / 162) * 60));
+    els.lineEstimate.textContent = item.targetMinSec && item.targetMaxSec
+      ? `${words} palavras · alvo ${item.targetMinSec}–${item.targetMaxSec}s`
+      : `${words} palavras · ~${estSec}s`;
     els.toneText.textContent = item.tone;
     els.scriptText.textContent = item.text;
+    els.scriptText.classList.toggle("long-script", words > 85);
 
     const nextItem = flatLines[currentIndex + 1];
     els.nextLineText.textContent = nextItem
@@ -346,15 +456,14 @@
     // Take status & waveform
     els.clipBadge.classList.toggle("hot", Boolean(take && take.clipped));
     if (take) {
-      const issues = [];
-      if (take.clipped) issues.push("CLIPADO — regrave mais baixo");
-      else if (take.peakDb < -24) issues.push("volume baixo");
-      if (take.duration < 2.2) issues.push("muito curto");
-      const verdict = issues.length ? `⚠ ${issues.join(" · ")}` : "✓ Qualidade OK";
+      const issues = getTakeIssues(item, take);
+      const verdict = issues.length ? `⚠ ${issues.join(" · ")}` : "✓ Qualidade Estúdio OK";
       els.takeStatus.textContent = `Take salvo · ${take.duration.toFixed(1)}s · 48 kHz Mono · Pico ${take.peakDb.toFixed(1)} dB · ${verdict}`;
       els.playBtn.disabled = false;
       els.deleteTakeBtn.disabled = false;
       els.downloadWavBtn.disabled = false;
+      renderSpectralBadges(take.spectral);
+      renderDurationBadge(item, take.duration, false);
       if (!engine.isRecording) {
         drawStoredWaveform(take.waveform, null);
       }
@@ -363,7 +472,9 @@
       els.playBtn.disabled = true;
       els.deleteTakeBtn.disabled = true;
       els.downloadWavBtn.disabled = true;
+      renderDurationBadge(item, null, false);
       if (!engine.isRecording && !micReady) {
+        renderSpectralBadges(null);
         drawStoredWaveform([], null);
       }
     }
@@ -384,11 +495,12 @@
       const lid = String(l.id);
       const t = takesByLineId.get(lid);
       const gIdx = flatLines.findIndex((x) => x.id === lid);
+      const flatItem = flatLines[gIdx];
       const tile = document.createElement("button");
       tile.type = "button";
       tile.className = "grid-tile mono";
       if (gIdx === currentIndex) tile.classList.add("active");
-      else if (t && (t.clipped || t.peakDb < -24 || t.duration < 2.2)) tile.classList.add("warn");
+      else if (t && getTakeIssues(flatItem, t).length > 0) tile.classList.add("warn");
       else if (t) tile.classList.add("done");
       tile.textContent = lid;
       tile.addEventListener("click", () => {
@@ -459,6 +571,7 @@
         rmsDb: result.rmsDb,
         clipped: result.clipped || recPeakClip,
         waveform: result.waveform,
+        spectral: result.spectral,
         text: item.text,
         moduleId: item.modId,
         anchor: item.anchor || "",
@@ -466,10 +579,11 @@
       await storage.saveTake(currentProject.id, item.id, record);
       takesByLineId.set(item.id, { ...record, lineId: item.id, projectId: currentProject.id });
       renderUI();
+      const issues = getTakeIssues(item, record);
       showToast(
-        record.clipped
-          ? `Fala #${item.id} salva com CLIP — recomendamos regravar`
-          : `Fala #${item.id} salva (${record.duration.toFixed(1)}s · 48 kHz WAV)`
+        issues.length
+          ? `Fala #${item.id} salva com alerta: ${issues[0]}`
+          : `Fala #${item.id} salva (${record.duration.toFixed(1)}s · 48 kHz · Estúdio OK)`
       );
     }
   }
@@ -678,7 +792,7 @@
   });
 
   els.fontRange.addEventListener("input", () => {
-    els.scriptText.style.fontSize = `${els.fontRange.value}px`;
+    document.documentElement.style.setProperty("--script-font", `${els.fontRange.value}px`);
     try { localStorage.setItem("vds_font", els.fontRange.value); } catch (_) {}
   });
 
@@ -780,16 +894,21 @@
       const savedFont = localStorage.getItem("vds_font");
       if (savedFont) {
         els.fontRange.value = savedFont;
-        els.scriptText.style.fontSize = `${savedFont}px`;
+        document.documentElement.style.setProperty("--script-font", `${savedFont}px`);
       }
     } catch (_) {}
 
-    await storage.ensureBuiltinProject(window.DEFAULT_VOICE_PROJECT);
-    if (window.GEMINI_CONSENT_PROJECT) {
-      await storage.ensureBuiltinProject(window.GEMINI_CONSENT_PROJECT);
+    const builtins = Array.isArray(window.BUILTIN_VOICE_PROJECTS)
+      ? window.BUILTIN_VOICE_PROJECTS
+      : [window.DEFAULT_VOICE_PROJECT, window.GEMINI_CONSENT_PROJECT, window.GEMINI_60S_PROJECT].filter(Boolean);
+    for (const bp of builtins) {
+      await storage.ensureBuiltinProject(bp);
     }
+
     projects = await storage.listProjects();
-    let initialId = projects[0].id;
+    let initialId = (window.DEFAULT_VOICE_PROJECT && projects.some((p) => p.id === window.DEFAULT_VOICE_PROJECT.id))
+      ? window.DEFAULT_VOICE_PROJECT.id
+      : projects[0].id;
     try {
       const urlPreset = new URLSearchParams(window.location.search).get("preset");
       const last = localStorage.getItem("vds_last_project");

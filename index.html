@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,7 +36,7 @@
           <option value="">Microfone não conectado</option>
         </select>
         <button id="noiseCheckBtn" type="button" class="btn" disabled>Testar Ruído (3s)</button>
-        <label class="toggle-chip" title="Desliga cancelamento de eco, supressão agressiva e ganho automático do navegador para capturar timbre natural de estúdio">
+        <label class="toggle-chip" title="Desliga cancelamento de eco, supressão agressiva, isolamento de voz e ganho automático do navegador para capturar timbre natural de estúdio">
           <input id="rawModeToggle" type="checkbox" checked />
           Áudio Cru (Estúdio)
         </label>
@@ -99,6 +99,14 @@
           </div>
           <span id="meterDb" class="meter-readout mono">-∞ dB</span>
           <span id="clipBadge" class="clip-badge mono">CLIP</span>
+        </div>
+
+        <div class="spec-row" aria-label="Auditoria espectral de estúdio e tempo alvo">
+          <div class="spec-group">
+            <span id="clarityBadge" class="spec-pill mono" title="Mede energia de agudos acima de 8 kHz (ar/brilho de estúdio). Se ficar abafado, desligue Bluetooth, Isolamento de Voz ou Aprimoramentos do SO e fale de frente pro mic.">Agudos &gt;8k: aguarde fala</span>
+            <span id="bassBadge" class="spec-pill mono" title="Mede graves abaixo de 300 Hz. Acima de 72% indica microfone colado demais na boca (efeito proximidade).">Graves &lt;300Hz: —</span>
+          </div>
+          <span id="durationBadge" class="spec-pill mono hidden"></span>
         </div>
 
         <canvas id="waveCanvas" class="wave-canvas" width="960" height="68"></canvas>
@@ -184,10 +192,10 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./corpus.js?v=2"></script>
-  <script src="./audio-engine.js"></script>
-  <script src="./storage.js"></script>
-  <script src="./zip-exporter.js"></script>
-  <script src="./app.js?v=2"></script>
+  <script src="./corpus.js?v=3"></script>
+  <script src="./audio-engine.js?v=3"></script>
+  <script src="./storage.js?v=3"></script>
+  <script src="./zip-exporter.js?v=3"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>

@@ -445,11 +445,16 @@ textarea:focus {
 
 .script-text {
   margin: 0;
-  font-size: 30px;
+  font-size: var(--script-font, 30px);
   font-weight: 500;
   line-height: 1.34;
   letter-spacing: -0.015em;
   color: var(--ink);
+}
+
+.script-text.long-script {
+  font-size: clamp(18px, calc(var(--script-font, 30px) * 0.74), 28px);
+  line-height: 1.44;
 }
 
 .next-line-preview {
@@ -545,6 +550,52 @@ textarea:focus {
   background: var(--rec);
   color: #ffffff;
   border-color: transparent;
+}
+
+.spec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spec-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spec-pill {
+  font-size: 0.73rem;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+}
+
+.spec-pill.ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: transparent;
+}
+
+.spec-pill.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: transparent;
+}
+
+.spec-pill.err {
+  color: var(--rec);
+  background: var(--rec-soft);
+  border-color: transparent;
+}
+
+.spec-pill.hidden {
+  display: none;
 }
 
 .wave-canvas {
@@ -777,6 +828,9 @@ kbd {
   }
   .script-text {
     font-size: 22px !important;
+  }
+  .script-text.long-script {
+    font-size: 17px !important;
   }
   .mic-select {
     max-width: 100%;
