@@ -139,7 +139,7 @@
         })
       );
 
-      if (take.anchor) {
+      if (take.anchor && sorted.length > 10) {
         entries.push({ name: `ref_anchors/${take.lineId}.wav`, data: bytes });
       }
     }
