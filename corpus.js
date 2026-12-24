@@ -845,10 +845,47 @@ window.GEMINI_60S_PROJECT = {
   ]
 };
 
+window.CHAMI_NARRADOR_V2_PROJECT = {
+  "id": "chami-narrador-v2",
+  "name": "Narrador IQ · Voz Limpa v2 · Gemini 3.8 (Consentimento + 56s)",
+  "language": "pt-BR",
+  "description": "Preset oficial Chami v2 para voz limpa do Narrador (Buscador da Verdade): #001 consentimento verbatim obrigatório + #002 texto natural de ~52s (teto Gemini 60s), com auditoria espectral de telefonia (<300Hz / >8kHz) e suporte a gravação direta no PC/Mac ou importação do Gravador nativo do celular.",
+  "builtin": true,
+  "modules": [
+    {
+      "id": "IQ2",
+      "name": "Narrador IQ v2 · Consentimento + Referência Limpa",
+      "tone": "Mic a ~15–20 cm (1 palmo), levemente na diagonal (~30°). Prefira PC/Mac ou grave no App Nativo do celular (Sem Perdas / Estúdio) e clique em 'Importar Áudio' para auditar aqui. Fale calmo, firme e natural (estilo Buscador da Verdade), sem pressa e sem pausas mortas >2s. Confira selos verdes: Agudos >8k e Graves <300Hz.",
+      "lines": [
+        {
+          "id": "001",
+          "anchor_label": "Obrigatória · Consentimento Verbatim Gemini 3.8 (~6–9s)",
+          "min_sec": 3.5,
+          "target_min_sec": 5,
+          "target_max_sec": 11,
+          "max_sec": 18,
+          "text": "Eu sou o proprietário desta voz e autorizo o Google a usá-la para criar um modelo de voz sintética."
+        },
+        {
+          "id": "002",
+          "anchor_label": "Master · Referência Limpa (~48–56s · Limite 60,0s)",
+          "min_sec": 40,
+          "target_min_sec": 46,
+          "target_max_sec": 57,
+          "max_sec": 59.5,
+          "text": "Todo dia aparece alguém jurando que uma inteligência artificial nova mudou o mundo pra sempre. Só que quase ninguém para cinco minutos pra abrir o código, checar a data da fonte e rodar um teste de verdade antes de repetir a manchete. Quando a gente coloca a promessa na bancada, o cenário muda rápido: às vezes o número até existe, mas veio de uma amostra minúscula ou fora de contexto. O curioso é que não precisa gritar nem fazer drama pra mostrar isso. Dá pra conversar com calma, explicar como a máquina funciona por baixo do capô e deixar os próprios dados responderem — inclusive quando provam que quem estava errado era a gente. Buscar a verdade dá mais trabalho, mas é o único jeito de fazer algo que realmente vale ouvir."
+        }
+      ]
+    }
+  ]
+};
+
 window.BUILTIN_VOICE_PROJECTS = [
-  window.DEFAULT_VOICE_PROJECT,
+  window.CHAMI_NARRADOR_V2_PROJECT,
+  window.GEMINI_60S_PROJECT,
   window.GEMINI_CONSENT_PROJECT,
-  window.GEMINI_60S_PROJECT
+  window.DEFAULT_VOICE_PROJECT
 ];
+
 
 

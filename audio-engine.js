@@ -174,6 +174,7 @@
         hiPct: 0,
         air8kPct: 0,
         activeFrames,
+        telephonySuspect: false,
         grade: "silent",
         label: "Aguardando fala",
         hint: "",
@@ -181,23 +182,24 @@
     }
     const isMuffled = (air8kPct < 0.08 && hiPct < 2.2) || air8kPct < 0.05;
     const isBoomy = lowPct > 72;
-    const isStudio = !isMuffled && (air8kPct >= 0.22 || (hiPct >= 3.0 && air8kPct >= 0.12));
+    const telephonySuspect = lowPct > 78 || isMuffled;
+    const isStudio = !isMuffled && !isBoomy && (air8kPct >= 0.22 || (hiPct >= 3.0 && air8kPct >= 0.12));
 
     let grade = "ok";
     let label = "Clareza OK";
     let hint = "Agudos aceitáveis";
     if (isMuffled) {
       grade = "muffled";
-      label = "Abafado (<8kHz)";
-      hint = "Desligue Bluetooth HFP, Isolamento de Voz ou Aprimoramentos do SO e fale de frente pro mic";
+      label = "Abafado / Telefonia (<8kHz)";
+      hint = "Filtro de ligação/Bluetooth detectado. Use PC/Mac ou grave no App Nativo do celular (Sem Perdas/Estúdio) e clique em Importar Áudio.";
     } else if (isBoomy) {
       grade = "boomy";
-      label = "Grave estourado";
-      hint = "Afaste 1 palmo (~15–20 cm) do mic para reduzir efeito proximidade";
+      label = "Grave estourado (<300Hz)";
+      hint = "Afaste 1 palmo (~15–20 cm) do mic e fale levemente na diagonal (~30°).";
     } else if (isStudio) {
       grade = "studio";
       label = "Estúdio Aberto";
-      hint = "Agudos >8 kHz e presença saudáveis";
+      hint = "Agudos >8 kHz e graves <300 Hz saudáveis";
     }
 
     return {
@@ -206,6 +208,7 @@
       hiPct: Number(hiPct.toFixed(2)),
       air8kPct: Number(air8kPct.toFixed(3)),
       activeFrames,
+      telephonySuspect,
       grade,
       label,
       hint,
@@ -582,8 +585,47 @@
       this.freqBuf = null;
       this.resetLiveSpectral();
     }
+
+    async decodeAudioFile(file, autoTrim = true) {
+      const arrayBuffer = await file.arrayBuffer();
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      const decodeCtx = new AudioCtx();
+      try {
+        const audioBuf = await decodeCtx.decodeAudioData(arrayBuffer.slice(0));
+        const len = audioBuf.length;
+        const nCh = audioBuf.numberOfChannels;
+        const mono = new Float32Array(len);
+        if (nCh === 1) {
+          mono.set(audioBuf.getChannelData(0));
+        } else {
+          for (let ch = 0; ch < nCh; ch++) {
+            const data = audioBuf.getChannelData(ch);
+            for (let i = 0; i < len; i++) mono[i] += data[i] / nCh;
+          }
+        }
+        const resampled = resampleLinear(mono, audioBuf.sampleRate, TARGET_SR);
+        const finalSamples = autoTrim ? trimLeadTrail(resampled, TARGET_SR) : resampled;
+        const metrics = computeMetrics(finalSamples, TARGET_SR);
+        const spectral = computeSpectralAudit(finalSamples, TARGET_SR);
+        const wavBlob = encodeWav16Mono(finalSamples, TARGET_SR);
+        return {
+          wavBlob,
+          sampleRate: TARGET_SR,
+          sourceSampleRate: audioBuf.sampleRate,
+          sourceName: file.name,
+          ...metrics,
+          spectral,
+        };
+      } finally {
+        try { await decodeCtx.close(); } catch (_) {}
+      }
+    }
   }
 
+  StudioAudioEngine.isMobileBrowser = function isMobileBrowser() {
+    const ua = (navigator.userAgent || "").toLowerCase();
+    return /android|iphone|ipad|ipod|mobile/.test(ua);
+  };
   StudioAudioEngine.computeSpectralAudit = computeSpectralAudit;
   StudioAudioEngine.encodeWav16Mono = encodeWav16Mono;
   global.StudioAudioEngine = StudioAudioEngine;

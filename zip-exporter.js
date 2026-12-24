@@ -133,9 +133,11 @@
           rms_db: take.rmsDb,
           clipped: Boolean(take.clipped),
           spectral_grade: take.spectral ? take.spectral.grade : null,
+          telephony_suspect: take.spectral ? Boolean(take.spectral.telephonySuspect) : null,
           air8k_pct: take.spectral ? take.spectral.air8kPct : null,
           hi_pct: take.spectral ? take.spectral.hiPct : null,
           low_pct: take.spectral ? take.spectral.lowPct : null,
+          source: take.sourceName || "mic",
         })
       );
 
@@ -161,6 +163,7 @@
       total_duration_min: Number((totalSec / 60).toFixed(2)),
       clipped_clips: sorted.filter((t) => t.clipped).map((t) => t.lineId),
       muffled_clips: sorted.filter((t) => t.spectral && t.spectral.grade === "muffled").map((t) => t.lineId),
+      telephony_clips: sorted.filter((t) => t.spectral && t.spectral.telephonySuspect).map((t) => t.lineId),
     };
     entries.push({
       name: "manifest.json",

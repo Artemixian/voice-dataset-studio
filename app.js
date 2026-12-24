@@ -26,6 +26,7 @@
     rawModeToggle: document.getElementById("rawModeToggle"),
     autoTrimToggle: document.getElementById("autoTrimToggle"),
     noiseStatus: document.getElementById("noiseStatus"),
+    mobileGuardBanner: document.getElementById("mobileGuardBanner"),
     progressSummary: document.getElementById("progressSummary"),
     etaSummary: document.getElementById("etaSummary"),
     progressFill: document.getElementById("progressFill"),
@@ -47,6 +48,8 @@
     durationBadge: document.getElementById("durationBadge"),
     waveCanvas: document.getElementById("waveCanvas"),
     takeStatus: document.getElementById("takeStatus"),
+    importTakeInput: document.getElementById("importTakeInput"),
+    importTakeBtn: document.getElementById("importTakeBtn"),
     downloadWavBtn: document.getElementById("downloadWavBtn"),
     recordBtn: document.getElementById("recordBtn"),
     recordBtnLabel: document.getElementById("recordBtnLabel"),
@@ -143,7 +146,7 @@
     const hiTxt = `${spectral.hiPct.toFixed(1)}%`;
     if (spectral.grade === "muffled") {
       els.clarityBadge.className = "spec-pill mono warn";
-      els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · ⚠ Abafado — desligue Bluetooth/Filtros SO`;
+      els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · ⚠ Abafado/Telefonia — use PC ou Gravador nativo + Importar`;
     } else if (spectral.grade === "studio") {
       els.clarityBadge.className = "spec-pill mono ok";
       els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · ✓ Estúdio Aberto`;
@@ -152,7 +155,10 @@
       els.clarityBadge.textContent = `Agudos >8k: ${airTxt} (hi ${hiTxt}) · OK`;
     }
 
-    if (spectral.lowPct > 72) {
+    if (spectral.lowPct > 78) {
+      els.bassBadge.className = "spec-pill mono err";
+      els.bassBadge.textContent = `Graves <300Hz: ${spectral.lowPct.toFixed(0)}% · ⚠ Suspeita filtro telefonia / muito perto`;
+    } else if (spectral.lowPct > 72) {
       els.bassBadge.className = "spec-pill mono warn";
       els.bassBadge.textContent = `Graves <300Hz: ${spectral.lowPct.toFixed(0)}% · ⚠ Afaste 1 palmo`;
     } else {
@@ -379,7 +385,9 @@
       issues.push(`curto (<${item.minSec || 2.2}s)`);
     }
     if (take.spectral && take.spectral.grade === "muffled") {
-      issues.push("agudos >8k abafados (cheque Bluetooth/SO)");
+      issues.push("agudos >8k abafados (filtro telefonia/Bluetooth)");
+    } else if (take.spectral && take.spectral.lowPct > 78) {
+      issues.push("suspeita filtro telefonia (<300Hz >78%) — tente Gravador nativo + Importar");
     } else if (take.spectral && take.spectral.lowPct > 72) {
       issues.push("grave alto — afaste 1 palmo");
     }
@@ -775,6 +783,54 @@
     triggerDownload(take.wavBlob, `${item.id}.wav`);
   });
 
+  if (els.importTakeBtn && els.importTakeInput) {
+    els.importTakeBtn.addEventListener("click", () => {
+      if (engine.isRecording) return;
+      els.importTakeInput.value = "";
+      els.importTakeInput.click();
+    });
+
+    els.importTakeInput.addEventListener("change", async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file || engine.isRecording) return;
+      stopPlayback();
+      els.importTakeBtn.disabled = true;
+      els.importTakeBtn.textContent = "Auditando...";
+      try {
+        const result = await engine.decodeAudioFile(file, els.autoTrimToggle.checked);
+        const item = flatLines[currentIndex];
+        const record = {
+          wavBlob: result.wavBlob,
+          sampleRate: result.sampleRate,
+          duration: result.duration,
+          peakDb: result.peakDb,
+          rmsDb: result.rmsDb,
+          clipped: result.clipped,
+          waveform: result.waveform,
+          spectral: result.spectral,
+          sourceName: result.sourceName,
+          text: item.text,
+          moduleId: item.modId,
+          anchor: item.anchor || "",
+        };
+        await storage.saveTake(currentProject.id, item.id, record);
+        takesByLineId.set(item.id, { ...record, lineId: item.id, projectId: currentProject.id });
+        renderUI();
+        const issues = getTakeIssues(item, record);
+        showToast(
+          issues.length
+            ? `Importado #${item.id} com alerta: ${issues[0]}`
+            : `Importado #${item.id} (${record.duration.toFixed(1)}s · 48 kHz · ✓ Estúdio OK)`
+        );
+      } catch (err) {
+        showToast(`Falha ao decodificar áudio: ${err.message || "formato não suportado"}`);
+      } finally {
+        els.importTakeBtn.disabled = false;
+        els.importTakeBtn.textContent = "Importar Áudio";
+      }
+    });
+  }
+
   els.prevBtn.addEventListener("click", () => {
     if (engine.isRecording || currentIndex <= 0) return;
     stopPlayback();
@@ -888,6 +944,10 @@
 
   // Boot
   async function init() {
+    if (els.mobileGuardBanner && window.StudioAudioEngine && window.StudioAudioEngine.isMobileBrowser()) {
+      els.mobileGuardBanner.classList.remove("hidden");
+    }
+
     try {
       const savedTheme = localStorage.getItem("vds_theme");
       if (savedTheme === "light") applyTheme("light");
@@ -900,14 +960,14 @@
 
     const builtins = Array.isArray(window.BUILTIN_VOICE_PROJECTS)
       ? window.BUILTIN_VOICE_PROJECTS
-      : [window.DEFAULT_VOICE_PROJECT, window.GEMINI_CONSENT_PROJECT, window.GEMINI_60S_PROJECT].filter(Boolean);
+      : [window.CHAMI_NARRADOR_V2_PROJECT, window.GEMINI_60S_PROJECT, window.GEMINI_CONSENT_PROJECT, window.DEFAULT_VOICE_PROJECT].filter(Boolean);
     for (const bp of builtins) {
       await storage.ensureBuiltinProject(bp);
     }
 
     projects = await storage.listProjects();
-    let initialId = (window.DEFAULT_VOICE_PROJECT && projects.some((p) => p.id === window.DEFAULT_VOICE_PROJECT.id))
-      ? window.DEFAULT_VOICE_PROJECT.id
+    let initialId = (window.CHAMI_NARRADOR_V2_PROJECT && projects.some((p) => p.id === window.CHAMI_NARRADOR_V2_PROJECT.id))
+      ? window.CHAMI_NARRADOR_V2_PROJECT.id
       : projects[0].id;
     try {
       const urlPreset = new URLSearchParams(window.location.search).get("preset");

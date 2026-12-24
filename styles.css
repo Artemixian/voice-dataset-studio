@@ -819,6 +819,24 @@ kbd {
   pointer-events: none;
 }
 
+.hidden {
+  display: none !important;
+}
+
+.guard-banner {
+  padding: 11px 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(217, 119, 6, 0.42);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.guard-banner strong {
+  color: var(--warn);
+}
+
 @media (max-width: 640px) {
   .app-shell {
     padding: 14px 12px 44px;

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -47,6 +47,11 @@
       </div>
       <div id="noiseStatus" class="status-pill mono">Mic desligado · Seus áudios ficam só neste navegador</div>
     </section>
+
+    <div id="mobileGuardBanner" class="guard-banner hidden" role="note">
+      <strong>Aviso Chami · Navegador de celular detectado:</strong>
+      Android/iOS costumam forçar filtro de ligação no microfone do navegador (voz abafada &lt;300 Hz). Para timbre de estúdio real, grave no <strong>PC/Mac</strong> ou use o <strong>Gravador nativo do celular</strong> (iPhone: <em>Sem Perdas</em> · Android: <em>Estúdio/Padrão</em>) lendo o texto abaixo e clique em <strong>Importar Áudio</strong> para auditar e empacotar aqui.
+    </div>
 
     <!-- Progress & Module Tabs -->
     <section class="progress-wrap" aria-label="Progresso do projeto">
@@ -104,7 +109,7 @@
         <div class="spec-row" aria-label="Auditoria espectral de estúdio e tempo alvo">
           <div class="spec-group">
             <span id="clarityBadge" class="spec-pill mono" title="Mede energia de agudos acima de 8 kHz (ar/brilho de estúdio). Se ficar abafado, desligue Bluetooth, Isolamento de Voz ou Aprimoramentos do SO e fale de frente pro mic.">Agudos &gt;8k: aguarde fala</span>
-            <span id="bassBadge" class="spec-pill mono" title="Mede graves abaixo de 300 Hz. Acima de 72% indica microfone colado demais na boca (efeito proximidade).">Graves &lt;300Hz: —</span>
+            <span id="bassBadge" class="spec-pill mono" title="Mede graves abaixo de 300 Hz. Acima de 72% indica microfone colado demais na boca (efeito proximidade) ou filtro de telefonia.">Graves &lt;300Hz: —</span>
           </div>
           <span id="durationBadge" class="spec-pill mono hidden"></span>
         </div>
@@ -114,6 +119,8 @@
         <div class="take-summary">
           <span id="takeStatus" class="mono">Nenhum take gravado para esta fala ainda.</span>
           <div class="export-actions">
+            <input id="importTakeInput" type="file" accept="audio/*,.wav,.m4a,.mp3,.ogg,.webm,.aac,.flac" class="hidden" />
+            <button id="importTakeBtn" type="button" class="btn" title="Importar WAV/M4A gravado no Gravador nativo do celular ou Audacity/OBS — converte para WAV 48 kHz Mono e audita Agudos >8k e Graves <300Hz">Importar Áudio</button>
             <button id="downloadWavBtn" type="button" class="btn" disabled>Baixar .WAV</button>
           </div>
         </div>
@@ -192,10 +199,10 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./corpus.js?v=3"></script>
-  <script src="./audio-engine.js?v=3"></script>
-  <script src="./storage.js?v=3"></script>
-  <script src="./zip-exporter.js?v=4"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./corpus.js?v=5"></script>
+  <script src="./audio-engine.js?v=5"></script>
+  <script src="./storage.js?v=5"></script>
+  <script src="./zip-exporter.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>
